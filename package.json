@@ -24,7 +24,7 @@
     "acorn": "8.19.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "standard": "17.1.2"
   },
   "standard": {
