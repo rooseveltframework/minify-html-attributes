@@ -2,7 +2,7 @@ const { test, describe } = require('node:test')
 const assert = require('node:assert/strict')
 const { runOnFixture } = require('../helpers')
 
-// runs a snippet of js alongside a page that declares the names it references, so the minifier has real mappings to work with
+// runs a snippet of js alongside a page that declares the names it references
 function withPage (js, html = '<p id="alpha" class="beta" data-gamma="1"></p>', params) {
   const { files, warnings, nameMap } = runOnFixture({ 'html/page.html': html, 'js/script.js': js }, params)
   return { js: files['js/script.js'], html: files['html/page.html'], warnings, nameMap }
@@ -101,10 +101,12 @@ describe('dom apis in javascript', () => {
     assert.equal(withPage("el.dataset['underline-this']", html).js, "el.dataset['a']")
   })
 
-  test('document.forms indexed by id', () => {
+  test('document.forms and its siblings indexed by id', () => {
     const html = '<form id="myform"></form>'
     assert.equal(withPage('document.forms.myform', html).js, 'document.forms.a')
     assert.equal(withPage("document.forms['myform']", html).js, "document.forms['a']")
+    assert.equal(withPage('document.images.myform', html).js, 'document.images.a')
+    assert.equal(withPage('document.forms.length', '<form id="length"></form>').js, 'document.forms.length')
   })
 
   test('markup passed to insertAdjacentHTML and innerHTML', () => {
@@ -165,7 +167,7 @@ describe('javascript the minifier must not touch', () => {
   })
 
   test('an id referenced as a global never takes a name the file already binds', () => {
-    // `alpha` is the only id so it would become `a`, but this file already binds `a`
+    // `alpha` would become `a`, but this file already binds `a`
     const { js, html, warnings } = withPage('const a = 1\nconsole.log(alpha, a)')
     assert.equal(js, 'const a = 1\nconsole.log(b, a)')
     assert.match(html, /id="b"/)

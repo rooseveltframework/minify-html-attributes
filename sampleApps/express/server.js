@@ -2,9 +2,9 @@ const fs = require('fs-extra')
 
 // copy all source html, css, and js to locations that are safe for editing
 fs.copySync('mvc/views', 'mvc/.preprocessed_views') // copy unmodified html to a modified templates directory
-fs.copySync('styles.css', '.preprocessed_statics/styles.css') // copy css file to the public folder
+fs.copySync('styles.css', '.preprocessed_statics/styles.css') // copy css file to a location safe for editing
 fs.copySync('browser.js', '.preprocessed_statics/browser.js') // copy js file to a location safe for editing
-fs.copySync('makeThisRed.js', '.preprocessed_statics/makeThisRed.js') // copy the required module too so webpack can resolve it
+fs.copySync('makeThisRed.js', '.preprocessed_statics/makeThisRed.js') // copy the module that browser.js requires
 
 // load minify-html-attributes
 const editedFiles = require('../../minify-html-attributes')({
@@ -22,12 +22,12 @@ for (const fileName in editedFiles) {
 
 // copy preprocessed assets to final location
 
-// html: no need for html files because they are edited in-place in ./mvc/.preprocessed_views
+// html: already edited in place in ./mvc/.preprocessed_views
 
-// css: just copy the file to the public folder; you could also do something fancier like run it through a preprocessor
-fs.copySync('.preprocessed_statics/styles.css', 'public/styles.css') // copy css file to the public folder
+// css: copy the file to the public folder
+fs.copySync('.preprocessed_statics/styles.css', 'public/styles.css')
 
-// js: bundle preprocessed js after it is preprocessed
+// js: bundle it into the public folder
 const webpack = require('webpack')
 const path = require('path')
 const webpackConfig = {

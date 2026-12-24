@@ -76,13 +76,10 @@ describe('id references in html', () => {
     assert.equal(output, '<a href="#a">up</a><h1 id="a">t</h1>')
   })
 
-  test('leaves links that are not in-page fragments alone', () => {
+  test('leaves links to other pages alone, along with the ids they point at', () => {
     const source = '<a href="/somewhere#top">x</a><a href="https://example.com/#top">y</a><a href="#">z</a><h1 id="top">t</h1>'
-    const output = minifyHtml(source)
-    assert.ok(output.includes('href="/somewhere#top"'))
-    assert.ok(output.includes('href="https://example.com/#top"'))
-    assert.ok(output.includes('href="#"'))
-    assert.ok(output.includes('id="a"'))
+    assert.equal(minifyHtml(source), source)
+    assert.equal(minifyHtml('<a href="/somewhere">x</a><h1 id="top">t</h1>'), '<a href="/somewhere">x</a><h1 id="a">t</h1>')
   })
 
   test('keeps usemap pointing at its map', () => {
@@ -101,7 +98,7 @@ describe('id references in html', () => {
   })
 
   test('follows the extra attributes named in idReferenceAttributes, including data attributes', () => {
-    // a library such as semantic-forms points a label at a group of fields with data-for, which the browser knows nothing about
+    // semantic-forms uses data-for to point a label at a group of fields
     const output = minifyHtml('<label data-for="choices">x</label><ul id="choices"></ul><p aria-thing="choices other"></p><i id="other"></i>', { idReferenceAttributes: ['data-for', 'aria-thing'], disableDataReplacements: true })
     assert.equal(output, '<label data-for="a">x</label><ul id="a"></ul><p aria-thing="a b"></p><i id="b"></i>')
   })
@@ -129,7 +126,7 @@ describe('embedded css and js in html', () => {
   })
 
   test('uses names discovered in later files, not just earlier ones', () => {
-    // the inline script mentions a class that only appears in a stylesheet processed afterwards; a single pass implementation would miss it
+    // the inline script mentions a class that only appears in a stylesheet read after it
     const { files } = runOnFixture({
       'html/page.html': '<script>document.querySelector(".fromCss")</script>',
       'css/styles.css': '.fromCss { color: red }'
@@ -138,11 +135,11 @@ describe('embedded css and js in html', () => {
     assert.equal(files['css/styles.css'], '.a { color: red }')
   })
 
-  test('leaves non-javascript script tags alone', () => {
-    const source = '<script type="application/json">{"class": "alpha"}</script><p class="alpha"></p>'
-    const output = minifyHtml(source)
-    assert.ok(output.includes('{"class": "alpha"}'))
-    assert.ok(output.includes('class="a"'))
+  test('leaves non-javascript script tags alone, along with the names in them', () => {
+    const settings = '<script type="application/json">{"class": "alpha"}</script><p class="alpha beta"></p>'
+    assert.equal(minifyHtml(settings), settings.replace('beta', 'a'))
+    const metadata = '<script type="application/ld+json">{"name": "alpha"}</script><p class="alpha"></p>'
+    assert.equal(minifyHtml(metadata), metadata.replace('class="alpha"', 'class="a"'))
   })
 
   test('treats html template script tags as markup', () => {

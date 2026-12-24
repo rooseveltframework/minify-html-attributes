@@ -62,7 +62,7 @@ describe('attribute selectors', () => {
 
   test('refuses to rename substring matches, which cannot be renamed safely', () => {
     const source = '[data-thing^="alpha"] { color: red }'
-    // the attribute name is still ours, but the value must survive untouched
+    // the attribute name is renamed, but the value is not
     assert.equal(minifyCss(source), '[data-a^="alpha"] { color: red }')
   })
 })

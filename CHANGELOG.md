@@ -1,3 +1,38 @@
+## 1.1.4
+
+- Added `lastRun.keptNames`, which lists the names that were found but not renamed.
+- Added support for names chosen partway through an expression, such as `'item ' + (on ? 'active' : '')` or `on && 'active'`.
+- Added support for names in HTML and CSS inside any JS string.
+- Added support for `window.someId`, `document.images.someId`, `element.htmlFor`, `element.href`, destructured `dataset` properties, and `setAttribute` with attributes that reference an ID.
+- Added support for the `anchor`, `aria-actions`, and `shadowrootreferencetarget` attributes.
+- Added support for `attr(data-foo)` and `element(#foo)` in CSS, and for selectors on attributes that reference an ID, such as `label[for="foo"]`.
+- Added support for Sass `@at-root .foo`, Less `&:extend(.foo)`, and rules passed to Less `each()`.
+- Added support for Teddy one-line ifs, such as `<p if-done true='class="done"'>`.
+- Added support for names written like `.foo`, `#foo`, or `data-foo` in `exemptNames`, extensions with several parts like `.blade.php`, and a single string in place of any list param.
+- Fixed names being renamed when something refers to them in a way this module cannot follow, such as `$('.foo')`, `el.id === 'foo'`, `:class="{ foo: isFoo }"`, or `href="/page#foo"`.
+- Fixed names being renamed when a file that uses them cannot be parsed.
+- Fixed replacements colliding with names that only appear in JS.
+- Fixed IDs referenced as global variables being renamed without their references when another file has a top-level variable with the same name.
+- Fixed local variables hiding IDs referenced as globals elsewhere in the same file.
+- Fixed string constants with more than one use, such as `classList.add(name)` and `fetch(name)`, being renamed.
+- Fixed names in long string concatenations not being renamed.
+- Fixed template code being renamed when it contains spaces, such as `{{ theme }}`, or appears in a `<style>`, `<script>`, or event handler.
+- Fixed names that template code can produce, such as `btn-lg` from `btn-{{ size }}`, being renamed.
+- Fixed attributes next to template code, such as `{{#if x}}class="foo"{{/if}}`, not being renamed.
+- Fixed `data-*` attributes without a value not being renamed in HTML.
+- Fixed `renameAttributeValues` not renaming the values of `data-*` attributes in HTML.
+- Fixed escaped names, such as `.md\:flex` in CSS or `"<p class=\"foo\">"` in JS, not being renamed.
+- Fixed `url(#foo)` not being renamed inside another CSS function, such as `image-set()`, or when quoted with `&quot;`.
+- Fixed the first rule of a `<style>` wrapped in CDATA not being renamed.
+- Fixed names that Less and Sass build from variables, loops, mixins, or `&` in nested at-rules being renamed.
+- Fixed colors in Less mixin parameters, such as `.button(@color: #fff)`, being renamed as if they were IDs.
+- Fixed `::view-transition-*(.foo)` and `::cue(.foo)` selectors being renamed.
+- Fixed substring selectors, such as `[class*="a"]`, matching replacements by accident, and being ignored in `exemptScripts`.
+- Fixed replacements that differ only by case colliding on pages without a doctype.
+- Fixed an apostrophe in a CSS comment inside parentheses hiding the rest of the file.
+- Fixed malformed stylesheets hanging the module.
+- Updated dependencies.
+
 ## 1.1.3
 
 - Added warnings for files that are skipped because they are not valid UTF-8 or are larger than `maxFileSize`.

@@ -2,7 +2,7 @@ const { test, describe } = require('node:test')
 const assert = require('node:assert/strict')
 const { minifyHtml, minifyCss, runOnFixture } = require('../helpers')
 
-// real apps contain malformed and unusual input. none of it should make the minifier throw, and none of it should be corrupted on the way through.
+// malformed and unusual input should neither throw nor be corrupted
 
 describe('unusual css', () => {
   test('escaped quotes inside a declaration string', () => {
@@ -171,6 +171,42 @@ describe('unusual javascript', () => {
   })
 })
 
+describe('long input', () => {
+  test('is read in no time, however awkward it is', () => {
+    const cases = {
+      'js/hex.js': `const x = '${'0a1b2c3d'.repeat(12500)}'`,
+      'js/word.js': `const x = '${'abcdefgh'.repeat(12500)}'`,
+      'js/dots.js': `const x = '{a:b}${'.ab cd'.repeat(15000)}'`,
+      'js/colons.js': `const x = '.a {${'a:b '.repeat(25000)}'`,
+      'js/tags.js': `const x = '${'<a '.repeat(30000)}'`,
+      'html/word.html': `<p data-x="${'abcdefgh'.repeat(12500)}"></p>`,
+      'html/braces.html': `<p title="${'{{ x '.repeat(10000)}"></p>`,
+      'html/unclosed.html': '<% x '.repeat(80000),
+      'html/short.html': '<? x '.repeat(80000),
+      'css/selectors.css': `x { ${'.a    '.repeat(10000)}=; }`,
+      'css/quotes.css': `.a { content: ${"' ".repeat(50000)} }`,
+      'css/parens.css': `.a { width: calc(${'('.repeat(20000)} }`
+    }
+    for (const [file, source] of Object.entries(cases)) {
+      const started = performance.now()
+      runOnFixture({ [file]: source })
+      assert.ok(performance.now() - started < 2000, file)
+    }
+  })
+
+  test('a long concatenation is followed from end to end', () => {
+    const parts = Array.from({ length: 2000 }, (_, index) => `'<p class="foo">${index}</p>'`)
+    const { files } = runOnFixture({ 'html/page.html': '<p class="foo"></p>', 'js/script.js': `el.innerHTML = ${parts.join(' + ')}` })
+    assert.equal(files['js/script.js'], `el.innerHTML = ${parts.join(' + ').replaceAll('foo', 'a')}`)
+  })
+
+  test('one that is too long to parse is left alone', () => {
+    const source = `el.innerHTML = ${"' foo ' + ".repeat(100000)}''`
+    const { files } = runOnFixture({ 'html/page.html': '<p class="foo"></p>', 'js/script.js': source })
+    assert.deepEqual(files, { 'html/page.html': '<p class="foo"></p>', 'js/script.js': source })
+  })
+})
+
 describe('names that are only partly visible', () => {
   function withPage (js, html = '<p id="alpha" class="beta"></p><p class="keep alsoKeep"></p>') {
     const { files, warnings } = runOnFixture({ 'html/page.html': html, 'js/script.js': js })
@@ -178,7 +214,6 @@ describe('names that are only partly visible', () => {
   }
 
   test('an id built from a runtime value is left alone entirely', () => {
-    // renaming just the literal half would produce an id nothing else refers to
     const source = "const copied = el.id\nel.id = copied + '_suffix'"
     const { js, warnings } = withPage(source)
     assert.equal(js, source)

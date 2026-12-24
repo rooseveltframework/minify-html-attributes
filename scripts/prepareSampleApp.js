@@ -1,4 +1,4 @@
-// The integration tests build and serve the express sample app, which has its own dependency tree. Installing it by hand is the step people (and CI) used to forget, so the test scripts run this first.
+// installs the sample app's dependencies if they are missing or out of date
 
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
