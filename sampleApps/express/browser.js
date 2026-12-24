@@ -42,15 +42,15 @@ if (document.querySelector('#ptests')) {
   document.querySelector('#ptests').insertAdjacentHTML('beforeend', '<p id="insertedElement" class="makeThisRed">inserted</p>')
   console.log(document.querySelector('#insertedElement') ? 'insertAdjacentHTML test' : '')
 
-  // an in-page fragment link must still resolve to its target
+  // an in-page fragment link
   const fragment = document.querySelector('#fragmentLink').getAttribute('href')
   console.log(document.querySelector(fragment) === document.querySelector('#ptests') ? 'fragment link test' : '')
 
-  // strings that are not selectors must come through untouched
-  const notASelector = 'makeThisRed'
-  console.log(notASelector === 'makeThisRed' ? 'untouched string test' : '')
+  // a string that is not a selector
+  const notASelector = '/images/makeThisRed.png'
+  console.log(notASelector === '/images/makeThisRed.png' ? 'untouched string test' : '')
 
-  // and so must the module path this file requires, or webpack could not build
+  // a module path
   console.log(moduleWasLoaded() ? 'module path test' : '')
 }
 

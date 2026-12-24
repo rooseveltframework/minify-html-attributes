@@ -28,48 +28,57 @@ The new names will be renamed to the shortest possible value, e.g. `a`, `b`, `c`
 - This module then updates:
 
   - In HTML files:
-    - Attributes that reference any IDs that have been renamed. Attributes that reference IDs are: `for` (a list of IDs on `<output>`), `form`, `headers`, `itemref`, `list`, `usemap`, `popovertarget`, `commandfor`, `interestfor`, `aria-activedescendant`, `aria-controls`, `aria-describedby`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-labelledby`, `aria-owns`, and any you list in the `idReferenceAttributes` param, such as a library's `data-for`.
-    - In-page fragment links, e.g. `<a href="#someId">`. Links that point anywhere else are left alone.
+    - Attributes that reference any IDs that have been renamed. Attributes that reference IDs are: `for` (a list of IDs on `<output>`), `form`, `headers`, `itemref`, `list`, `usemap`, `popovertarget`, `commandfor`, `interestfor`, `anchor`, `shadowrootreferencetarget`, `aria-actions`, `aria-activedescendant`, `aria-controls`, `aria-describedby`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-labelledby`, `aria-owns`, and any you list in the `idReferenceAttributes` param, such as a library's `data-for`.
+    - In-page fragment links, e.g. `<a href="#someId">`.
     - `<map name>`, so that `usemap` keeps pointing at the right image map.
     - Inline CSS code in `<style>` tags that references any renamed attributes.
     - Inline JS code in `<script>` tags that references any renamed attributes.
     - Markup in `<script type="text/template">` tags and similar.
+    - Attributes in [Teddy](https://github.com/rooseveltframework/teddy) one-line ifs, e.g. `<p if-done true='class="done"'>`.
     - Inline JS code in event handler attributes like `onclick`, `onmouseover`, etc that references any renamed attributes.
     - SVG `url(#someId)` references in `fill`, `stroke`, `clip-path`, `mask`, `filter`, `marker-start`, `marker-mid`, `marker-end`, and `style` attributes.
   - In CSS files and inline CSS code:
     - Class and ID selectors, including inside functional pseudo-classes like `:not()`, `:is()`, and `:has()`.
-    - Attribute selectors: `[data-*]` attribute names, and the values in `[class="…"]`, `[class~="…"]`, `[id="…"]`, and any `renameAttributeValues` attributes you configured.
-    - Selectors reached through `@extend`.
-    - `url(#someId)` references to renamed IDs.
+    - Attribute selectors: `[data-*]` attribute names, and the values in `[class="…"]`, `[class~="…"]`, `[id="…"]`, any `renameAttributeValues` attributes you configured, and any attribute that references an ID, e.g. `label[for="…"]` or `a[href="#…"]`.
+    - Selectors in `@scope`, and in preprocessor code like `@extend`, `@at-root`, and `&:extend()`.
+    - `url(#someId)` and `element(#someId)` references to renamed IDs.
+    - `attr(data-some-name)` references to renamed `data-*` attributes.
   - In JS files and inline JS code:
     - Selector strings passed to `querySelector`, `querySelectorAll`, `closest`, and `matches`.
     - `getElementById` and `getElementsByClassName` arguments.
     - `classList.add`, `.remove`, `.toggle`, `.contains`, and `.replace` arguments.
-    - `className` and `classList.value` assignments.
-    - `id` assignments.
-    - `data-*` attribute names passed to `getAttribute`, `setAttribute`, `removeAttribute`, `hasAttribute`, and `toggleAttribute`, plus the `class` and `id` values passed to `setAttribute`.
-    - `element.dataset.someName` and `element.dataset['some-name']`.
-    - `document.forms.someFormId`.
-    - Inline HTML in the JS assigned to `innerHTML` or `outerHTML`, or passed to `insertAdjacentHTML` or `document.write`.
-    - Inline CSS in the JS passed to `CSSStyleSheet.replaceSync` or `insertRule`.
-    - The implicit global variables browsers create for elements with an `id`.
-    - Any of the above assembled out of template literals, string concatenation, or a variable holding a string literal.
+    - `className`, `classList`, `id`, `htmlFor`, and `href` assignments.
+    - `data-*` attribute names passed to `getAttribute`, `setAttribute`, `removeAttribute`, `hasAttribute`, and `toggleAttribute`, plus the values passed to `setAttribute` for `class`, `id`, and any attribute that references an ID.
+    - `element.dataset.someName`, `element.dataset['someName']`, `'someName' in element.dataset`, and `const { someName } = element.dataset`.
+    - `document.forms.someFormId`, and other collections like it such as `document.images`.
+    - `url(#someId)` references in `style` properties.
+    - HTML and CSS in any string, whatever is done with it, including markup built inside an expression, like `` ${items.map(item => `<li class="row">`)} ``.
+    - The implicit global variables browsers create for elements with an `id`, on their own or as `window.someId`. If a classic script also defines a global with that name, neither is renamed.
+    - Any of the above assembled out of template literals, string concatenation, a variable holding a string literal, or a choice between them like `open ? 'active' : ''`.
 
   JS only ever follows names your HTML or CSS defines. A name that only appears in JS is left alone.
 
 ### Caveats
 
-The renames this module can make are limited to the references it can actually see. In particular:
+This module only renames what it can follow. When something refers to a name in a way it cannot follow, that name keeps its original spelling everywhere, so your app goes on working at the cost of a few bytes. That applies to:
 
-- **Names assembled at runtime cannot be followed.** If your code does `element.id = prefix + suffix` or your template writes `class="{someVariable}"`, this module has no way to know what the resulting name will be, so it leaves it alone. Values containing template syntax are skipped rather than guessed at. The same goes for a class attribute a template writes from inside another attribute. Both are reported through `onWarning` whenever any class is renamed, since a class they produce would no longer match a renamed one in your CSS or JS.
-- **JS strings are only rewritten where the context proves they are selectors.** A string that merely happens to match a class name like a module path, a cookie name, a sentence, a media query is left alone.
-- **Stylesheets outside your `cssDir` are not renamed.** If you `@import` a third party stylesheet from `node_modules`, the class names it defines cannot be renamed in it, while your HTML using those classes would be. Point the `exemptStylesheets` param at those files and every name they define is left alone on your side of the fence too.
-- **Scripts outside your `jsDir` are not renamed either.** A library bundled in from `node_modules` may look up its own class names or read `data-*` attributes from your markup, and it would stop finding them once your markup was renamed. Point the `exemptScripts` param at its files and every class, ID, and `data-*` name it uses is left alone.
-- **Preprocessor selectors built with `&` or interpolation cannot be renamed.** In Less and Sass, `.block { &-element { … } }` produces a `.block-element` class that never appears literally in your source. This module warns when it sees this pattern and keeps both `block` and `block-element` at their original spelling. Interpolated names like `.icon-#{$name}` work the same way: every class starting with `icon-` keeps its spelling.
-- **Less and Sass mixins are left alone**, since `.mixin()` is a function call rather than a selector. A rule called as a mixin, like `.rounded;`, keeps its name everywhere.
-- **Substring attribute selectors are left alone.** `[data-x^="foo"]` has to keep matching every value that starts with `foo`, and this module cannot know what those are. The attribute name is still renamed; the value is not. For `class` and `id`, as in `[class^="col-"]`, every class or ID the selector matches keeps its spelling instead.
-- **The indented Sass syntax (`.sass`) is not supported**, only the braced dialects.
+- **Names given to other code**, such as `$('.foo')`, `$(element).addClass('foo')`, `element.id === 'foo'`, `classNames({ foo: isFoo })`, or a setting in JSON. A name that only turns up in passing, like in a sentence or a module path, does not count.
+- **Names in attributes that belong to a framework or a component**, such as `:class="{ foo: isFoo }"` or `<my-menu trigger="foo">`.
+- **IDs in links to other pages and files**, such as `/page#foo` or `icons.svg#foo`.
+- **Names that are only partly visible**, such as the ones `class="btn-{size}"`, `'btn-' + size`, or `[class^="btn-"]` could refer to. Every name that starts with `btn-` keeps its spelling.
+- **Names built by Less and Sass.** `.block { &-element { … } }` produces a `.block-element` class that never appears literally in your source, so both `block` and `block-element` keep their spelling. The same goes for names built with interpolation like `.icon-#{$name}`, names in variables, loops, and maps, and rules called as mixins like `.rounded;`.
+- **Names in files that cannot be parsed**, including those in the indented Sass syntax (`.sass`) if you add it to `cssExtensions`.
 
-When this module cannot safely rename something, it says so rather than guessing. Pass an `onWarning` callback to hear about it.
+The full list is in [`lastRun.keptNames`](./CONFIGURATION.md#the-return-value) after each run. Pass an `onWarning` callback to hear about the ones most likely to surprise you.
+
+Some references cannot be seen at all:
+
+- **Names only known at runtime.** This module cannot know what `class="{someVariable}"`, `element.id = getId()`, or markup from a server will contain. Add the names they can produce to `exemptNames`.
+- **Names taken apart by position**, such as `element.id.slice(4)`. Add the names it is used on to `exemptNames`.
+- **Links to your IDs from other websites.** Add those IDs to `exemptNames`.
+- **Stylesheets outside your `cssDir`.** If you `@import` a third party stylesheet from `node_modules`, the class names it defines cannot be renamed in it, while your HTML using those classes would be. Point the `exemptStylesheets` param at those files and every name they use is left alone on your side of the fence too.
+- **Scripts outside your `jsDir`.** A library bundled in from `node_modules` may look up its own class names or read `data-*` attributes from your markup, and it would stop finding them once your markup was renamed. Point the `exemptScripts` param at its files and every class, ID, and `data-*` name it uses is left alone.
+
+Also be sure to run this module before anything that depends on the exact contents of your files, such as `integrity` attributes, content security policy hashes, or source maps.
 
 If you find an edge case this module doesn't handle yet, file an issue, or better yet submit a pull request with a failing test for the scenario you would like to work. Or even better submit a PR with the code fix too!

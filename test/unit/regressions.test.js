@@ -8,8 +8,6 @@ const { runOnFixture, minifyHtml, minifyCss } = require('../helpers')
 const { NameRegistry } = require('../../lib/names')
 const { listFiles, readTextFile } = require('../../lib/files')
 
-// each of these once produced output that broke the page it was run on
-
 describe('data-* replacements', () => {
   test('are always lowercase, since html attribute names ignore case', () => {
     const html = Array.from({ length: 60 }, (_, index) => `<i data-k${index}="1"></i>`).join('')
@@ -130,9 +128,10 @@ describe('javascript only follows names markup and stylesheets define', () => {
     }
   })
 
-  test('an unparseable script says its names may stop matching', () => {
-    const { warnings } = runOnFixture({ 'html/page.html': '<div class="x"></div>', 'js/script.js': 'const = <div/>' })
-    assert.ok(warnings.some(warning => warning.includes('may no longer match')))
+  test('every name in an unparseable script keeps its spelling', () => {
+    const { files, warnings } = runOnFixture({ 'html/page.html': '<div class="alpha beta icon-x" id="gamma"></div>', 'js/script.js': "const = $('.alpha', gamma, 'icon-' + name)" })
+    assert.equal(files['html/page.html'], '<div class="alpha a icon-x" id="gamma"></div>')
+    assert.ok(warnings.some(warning => warning.includes('script.js could not be parsed') && warning.includes('keeps its original spelling')))
   })
 })
 

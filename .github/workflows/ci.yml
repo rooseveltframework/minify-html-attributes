@@ -16,12 +16,10 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
 
-      # the integration tests build and serve the express sample app, which has its own dependency tree
       - name: Install sample app dependencies
         run: npm ci
         working-directory: sampleApps/express
 
-      # and drive it in a real browser, which playwright has to download first
       - name: Install the browser the integration tests drive
         run: npx playwright install chromium
         if: runner.os != 'Linux'

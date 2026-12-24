@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const minifyHtmlAttributes = require('../../minify-html-attributes')
-const { runOnFixture } = require('../helpers')
+const { runOnFixture, minifyHtml } = require('../helpers')
 
 describe('the returned object', () => {
   test('is keyed by file path and carries a type and the new contents', () => {
@@ -96,6 +96,32 @@ describe('options', () => {
     assert.equal(files['css/x.styl'], '.a { color: red }')
   })
 
+  test('a stylesheet that could be indented is read as usual when it has braces', () => {
+    const { files, warnings } = runOnFixture({ 'css/x.sass': '.alpha { color: red }' }, { cssExtensions: ['.sass'] })
+    assert.equal(files['css/x.sass'], '.a { color: red }')
+    assert.deepEqual(warnings, [])
+  })
+
+  test('extensions can leave out the dot, ignore case, or have several parts', () => {
+    const tree = { 'html/page.blade.php': '<p class="alpha"></p>', 'html/page.php': '<p class="alpha"></p>', 'css/x.CSS': '.alpha { color: red }', 'js/x.js': "el.className = 'alpha'" }
+    const { files } = runOnFixture(tree, { htmlExtensions: ['Blade.PHP'], cssExtensions: ['css'], jsExtensions: 'js' })
+    assert.deepEqual(files, { 'html/page.blade.php': '<p class="a"></p>', 'html/page.php': '<p class="alpha"></p>', 'css/x.CSS': '.a { color: red }', 'js/x.js': "el.className = 'a'" })
+  })
+
+  test('a list option can be a single string', () => {
+    assert.equal(minifyHtml('<p class="alpha beta"></p>', { exemptNames: 'alpha' }), '<p class="alpha a"></p>')
+    assert.equal(minifyHtml('<p x-kind="alpha"></p>', { renameAttributeValues: 'x-kind' }), '<p x-kind="a"></p>')
+    assert.equal(minifyHtml('<p id="alpha" x-for="alpha"></p>', { idReferenceAttributes: 'x-for' }), '<p id="a" x-for="a"></p>')
+    const vendor = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mha-')), 'vendor.css')
+    fs.writeFileSync(vendor, '.alpha {}')
+    assert.equal(minifyHtml('<p class="alpha beta"></p>', { exemptStylesheets: vendor }), '<p class="alpha a"></p>')
+    fs.rmSync(path.dirname(vendor), { recursive: true })
+  })
+
+  test('exemptNames can be written the way they are in a selector or in markup', () => {
+    assert.equal(minifyHtml('<p class="alpha x" id="beta" data-foo-bar></p>', { exemptNames: ['.alpha', '#beta', 'data-foo-bar'] }), '<p class="alpha a" id="beta" data-foo-bar></p>')
+  })
+
   test('htmlExtensions narrows which files are read as markup', () => {
     const { files } = runOnFixture({
       'html/page.html': '<p class="alpha"></p>',
@@ -107,7 +133,7 @@ describe('options', () => {
 })
 
 describe('coordination across a whole app', () => {
-  // modeled on the shapes that turn up in a real site: a layout, a nested partial, a preprocessor stylesheet, and several js modules
+  // a small site with a layout, a nested partial, a preprocessor stylesheet, and several js modules
   const app = {
     'html/layouts/main.html': '<!doctype html>\n<html>\n<head>\n<style>.banner { color: red }</style>\n</head>\n<body class="content">\n<nav id="mainNav"><a href="#skip">skip</a></nav>\n<article id="skip">{pageContent|s}</article>\n</body>\n</html>\n',
     'html/page.html': '<section class="content banner" data-confirm="Are you sure?">\n<label for="email">Email</label>\n<input id="email" name="email">\n</section>\n',
@@ -207,7 +233,6 @@ describe('scale', () => {
 
     assert.equal(Object.keys(nameMap.class).length, 2000)
     assert.equal(Object.keys(nameMap.id).length, 2000)
-    // the old implementation ran one regular expression per known name over every file, which is quadratic; this must not creep back in
     assert.ok(elapsed < 20000, `took ${elapsed}ms`)
 
     const name = nameMap.class['page7-class3']
@@ -228,7 +253,6 @@ describe('scale', () => {
 
 describe('stylesheets we are not allowed to edit', () => {
   test('names defined in an exempt stylesheet are left alone everywhere', () => {
-    // a vendored theme imported from node_modules cannot be rewritten, so the markup that uses its classes must keep the original names
     const vendored = path.join(os.tmpdir(), `mha-vendored-${process.pid}-${Date.now()}.css`)
     fs.writeFileSync(vendored, '.vendorButton, .radios { color: red }\n#vendorRoot { color: blue }')
 
@@ -261,7 +285,7 @@ describe('stylesheets we are not allowed to edit', () => {
 })
 
 describe('scripts we are not allowed to edit', () => {
-  // a library bundled in from node_modules is never handed to us, so the class names it looks up and the data attributes it reads from the markup have to keep their spelling
+  // writes a script that stands in for a library bundled in from node_modules
   function vendorScript (source, extension = '.js') {
     const file = path.join(os.tmpdir(), `mha-vendor-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${extension}`)
     fs.writeFileSync(file, source)
@@ -318,19 +342,8 @@ describe('classes it cannot rename', () => {
     assert.ok(reported[0].includes('a.html') && reported[0].includes('b.html'))
   })
 
-  test('reports class attributes written inside other attributes', () => {
-    const { files, warnings } = runOnFixture({ 'html/page.html': '<li class="todo" if-done true=\'class="todo done"\'></li>' })
-    assert.ok(warnings.some(warning => warning.includes('inside other attributes') && warning.includes('true (')))
-    assert.ok(files['html/page.html'].includes('true=\'class="todo done"\''), 'what is inside is left exactly as written')
-  })
-
   test('says nothing when no class was renamed, since nothing can stop matching', () => {
-    assert.deepEqual(runOnFixture({ 'html/page.html': '<p class="{dynamic}" if-x true=\'class="y"\'></p>' }).warnings, [])
+    assert.deepEqual(runOnFixture({ 'html/page.html': '<p class="{dynamic}"></p>' }).warnings, [])
     assert.deepEqual(runOnFixture({ 'html/page.html': '<p class="alpha {dynamic}"></p>' }, { disableClassReplacements: true }).warnings, [])
-  })
-
-  test('does not mistake an inline event handler or a style for a class attribute', () => {
-    const { warnings } = runOnFixture({ 'html/page.html': '<p class="alpha" onclick="this.setAttribute(\'class\', \'x\'); var class = \'y\'" style="--class: \'z\'"></p>' })
-    assert.ok(!warnings.some(warning => warning.includes('inside other attributes')))
   })
 })

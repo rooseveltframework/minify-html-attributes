@@ -15,7 +15,7 @@ const fs = require('fs-extra')
 
 // copy all source html, css, and js to locations that are safe for editing
 fs.copySync('mvc/views', 'mvc/.preprocessed_views') // copy unmodified html to a modified templates directory
-fs.copySync('styles.css', '.preprocessed_statics/styles.css') // copy css file to the public folder
+fs.copySync('styles.css', '.preprocessed_statics/styles.css') // copy css file to a location safe for editing
 fs.copySync('browser.js', '.preprocessed_statics/browser.js') // copy js file to a location safe for editing
 
 // load minify-html-attributes
@@ -34,12 +34,12 @@ for (const fileName in editedFiles) {
 
 // copy preprocessed assets to final location
 
-// html: no need for html files because they are edited in-place in ./mvc/.preprocessed_views
+// html: already edited in place in ./mvc/.preprocessed_views
 
-// css: just copy the file to the public folder; you could also do something fancier like run it through a preprocessor
-fs.copySync('.preprocessed_statics/styles.css', 'public/styles.css') // copy css file to the public folder
+// css: copy the file to the public folder
+fs.copySync('.preprocessed_statics/styles.css', 'public/styles.css')
 
-// js: bundle preprocessed js after it is preprocessed
+// js: bundle it into the public folder
 const webpack = require('webpack')
 const path = require('path')
 const webpackConfig = {
@@ -91,4 +91,4 @@ Here's how to run the sample app:
 
 ### Checking the results
 
-`minify-html-attributes` never guesses. When it finds a reference it cannot rename safely, it leaves it exactly as written and reports it through the `onWarning` callback. If something in your app looks unstyled or inert after minifying, that output is the first place to look, along with `require('minify-html-attributes').lastRun.nameMap`, which shows what every name became.
+`minify-html-attributes` never guesses. When it finds a reference it cannot follow, it leaves the reference and the name exactly as written. If something in your app looks unstyled or inert after minifying, the first place to look is what it reports through the `onWarning` callback. `require('minify-html-attributes').lastRun` has more: `nameMap` shows what every renamed name became, and `keptNames` lists the ones that were not renamed.

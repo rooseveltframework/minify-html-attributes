@@ -10,7 +10,7 @@ const sampleAppDir = path.join(__dirname, '..', '..', 'sampleApps', 'express')
 const preprocessedViews = path.join(sampleAppDir, 'mvc', '.preprocessed_views')
 const preprocessedStatics = path.join(sampleAppDir, '.preprocessed_statics')
 
-// the sample app is built by minify-html-attributes and served by express, then driven in a real browser: this is what proves the renames actually hold together once the css cascade and the js are live.
+// builds the sample app, serves it with express, and drives it in a real browser
 
 let server
 let browser
@@ -44,14 +44,14 @@ function startServer (port) {
   })
 }
 
-// killing the express process is not enough on windows, where the webpack and node children it spawned would keep the port held
+// stops the server along with any processes it started
 function stopServer (child) {
   if (!child || child.exitCode !== null) return
   if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
   else child.kill('SIGTERM')
 }
 
-// collects everything the page logs so the assertions can look for the markers the sample app prints when a rename came through intact
+// opens a page and collects what it logs, which is how the sample app reports that a rename worked
 async function loadPage (route) {
   const page = await browser.newPage()
   const logs = []
@@ -66,7 +66,7 @@ before(async () => {
   const port = await findFreePort()
   baseUrl = `http://127.0.0.1:${port}`
   server = await startServer(port)
-  // CI installs the bundled browser with `npx playwright install chromium`; set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to point at one you already have
+  // set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to use a browser other than the one playwright installs
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined })
 })
 
@@ -154,6 +154,15 @@ describe('the files on disk were really rewritten', () => {
     assert.ok(contents.includes(`id="${forValue}"`), 'the label must point at the input')
   })
 
+  test('a class used in an inline stylesheet, in markup, and in a script was renamed', () => {
+    const [layout, homepage] = ['layouts/main.html', 'index.html'].map(file => fs.readFileSync(path.join(preprocessedViews, file), 'utf8'))
+    const script = fs.readFileSync(path.join(preprocessedStatics, 'browser.js'), 'utf8')
+    const name = /class="([^"]+)" data-[a-z]+="true">red text/.exec(homepage)[1]
+    assert.notEqual(name, 'makeThisRed')
+    assert.ok(layout.includes(`.${name} {`))
+    assert.ok(script.includes(`class="${name}">inserted`))
+  })
+
   test('the exempt name was left alone', () => {
     const contents = fs.readFileSync(path.join(preprocessedViews, 'layouts', 'main.html'), 'utf8')
     assert.ok(contents.includes('id="test-exemption"'))
@@ -169,7 +178,7 @@ describe('the files on disk were really rewritten', () => {
     const contents = fs.readFileSync(path.join(preprocessedStatics, 'browser.js'), 'utf8')
     assert.ok(contents.includes("require('./makeThisRed.js')"), 'the module path must not be renamed')
     assert.ok(contents.includes('// string literals'), 'comments must survive')
-    assert.ok(contents.includes("notASelector === 'makeThisRed'"), 'strings that are not selectors must survive')
+    assert.ok(contents.includes("notASelector === '/images/makeThisRed.png'"), 'strings that are not selectors must survive')
   })
 
   test('template syntax in the layout survived', () => {
